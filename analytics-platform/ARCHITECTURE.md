@@ -114,9 +114,10 @@ flowchart LR
 - `analytics-excel-export` — daily 8-sheet Excel report of PSE balancing
   costs, emailed via SES.
 - `analytics-weekly-report` — daily and weekly HTML+PDF market reports with
-  AI-generated commentary (Bedrock/Claude), plus its own subscriber-management
-  sub-system (a separate DynamoDB table and an unsubscribe Lambda exposed via
-  a Function URL).
+  AI-generated commentary (Bedrock/Claude), gated behind a moderator
+  approval step before publishing (see below), plus its own
+  subscriber-management sub-system (a separate DynamoDB table and an
+  unsubscribe Lambda exposed via a Function URL).
 
 **Shared infrastructure (a separate repo, not one of the eight services):**
 - Provisions the `MarketDataTable`, publishes its name/ARN via SSM
@@ -175,6 +176,19 @@ numbers to comment on, never raw price series to summarize or calculate from.
 This trades a bit of prompt flexibility for eliminating an entire class of
 plausible-looking but wrong numbers in a report that goes out to real
 subscribers unreviewed.
+
+**A durable-execution approval gate instead of "generate and send."**
+Reports used to go straight from generation to subscriber inboxes. Now
+generation, a moderator approval step (email with approve/reject links,
+timeout-based auto-rejection), and publication are three stages of one
+AWS Lambda Durable Execution run — not three separate Lambdas coordinated
+by SQS/Step Functions. A single durable execution can pause for hours
+waiting on a human decision and resume exactly where it left off, which
+made the approval gate a small addition to the existing report-generation
+Lambda rather than a new distributed workflow to build and operate.
+Approval also fans out to every partner organization from one generation
+run, instead of generating and re-approving the same content once per
+organization.
 
 ## Notable bugs & fixes
 
