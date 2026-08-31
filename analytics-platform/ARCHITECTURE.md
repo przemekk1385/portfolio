@@ -202,8 +202,8 @@ every statistic (deltas, IQR-based outlier detection) in Python before
 calling the model — the model only receives pre-computed, deterministic
 numbers to comment on, never raw price series to summarize or calculate from.
 This trades a bit of prompt flexibility for eliminating an entire class of
-plausible-looking but wrong numbers in a report that goes out to real
-subscribers unreviewed.
+plausible-looking but wrong numbers before the report reaches an automated
+review pass and a human moderator (both below).
 
 **A durable-execution approval gate instead of "generate and send."**
 Reports used to go straight from generation to subscriber inboxes. Now
@@ -262,7 +262,14 @@ hallucination and unsupported qualitative scoring. A related data-quality gap
 surfaced at the same time: `NaN` values (from missing PLN→EUR rates on
 public holidays) and inconsistent units were reaching the prompt unfiltered;
 the model is now told to skip silently on missing data rather than comment
-on its own gaps.
+on its own gaps. Rules in a single generation prompt turned out not to be
+enough — an inline "self-check" section the model was asked to run on its own
+draft did nothing at `temperature=0.2`. Each section comment is now two
+Bedrock calls: a generation pass, then a separate, section-agnostic reviewer
+pass that re-checks every number and unit in the draft against the same
+source data and strips anything still banned (dates, clock times, headings,
+non-Latin characters). Splitting generation from review into two calls did
+what asking one call to grade itself could not.
 
 **Two independent failures stacked on the same new code path.** Standing up
 the Pi-to-Lambda push (see above) surfaced two unrelated bugs back to back,
