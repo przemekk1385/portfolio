@@ -22,4 +22,6 @@ Each project below has its own `ARCHITECTURE.md` with a diagram, tech stack, and
 
 ## Also worth a look
 
+**[parrot](./parrot/ARCHITECTURE.md)** — a home-automation side project: a Raspberry Pi with a CC1101 radio that clones two 433 MHz LED remotes and runs sunrise/sunset lighting scenes tied to the actual sun. Low-level rather than cloud work — a protocol reverse-engineered from SDR captures, microsecond pulse timing, and a concurrency design built around a single shared radio.
+
 **[feelgut](https://feelgut.pl)** — a Nuxt 4 / Vue 3 site for a massage therapy business, built with `@nuxt/content` as a file-based CMS, FormKit + Zod for booking/contact forms, and AWS SES for email delivery. Included as evidence of frontend work rather than a deep architecture case study — the live site is the best way to see it.
