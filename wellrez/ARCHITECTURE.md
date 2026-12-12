@@ -6,9 +6,9 @@ A facility booking system for wellness centers. Guests book time slots using
 a personal access code on a public-facing site; operators manage bookings and
 day locks through a separate admin panel. Confirmed bookings automatically
 provision temporary passcodes on physical smart locks, so a booking is also a
-door-access grant — no manual key handoff. The system also embeds an AI chat
-assistant for guest-facing questions and sends email/SMS notifications for
-booking events.
+door-access grant — no manual key handoff. The system also gives operators
+a tool-using AI agent for managing the facility in natural language and sends
+email/SMS notifications for booking events.
 
 ## Tech stack
 
@@ -18,7 +18,7 @@ booking events.
 - AWS AppSync (GraphQL API), Python 3.14 Lambda resolvers via AWS Lambda
   Powertools' `AppSyncResolver`, Pydantic v2 request/response models
 - DynamoDB (single-table design, streams enabled), TTLock API for smart-lock
-  integration, Amazon Bedrock (Claude) for the chat assistant, SES/SNS for
+  integration, Amazon Bedrock (Claude) for the operator agent, SES/SNS for
   notifications
 - Backend deployed with AWS SAM, frontend deployed with SST v3
   (`sst.aws.Nextjs`, OpenNext)
@@ -38,7 +38,7 @@ flowchart TB
     APPSYNC --> RESOLVER["wellrez resolver\n(single Lambda, most fields)"]
 
     RESOLVER --> DB[("WellRezDataTable\nDynamoDB, single-table + 2 GSIs")]
-    RESOLVER --> BEDROCK["Amazon Bedrock\n(Claude — chat assistant)"]
+    RESOLVER --> BEDROCK["Amazon Bedrock\n(Claude — operator agent, tool use)"]
     RESOLVER --> NOTIFY["SES / SNS\nemail + SMS"]
 
     DB -->|DynamoDB Stream| STREAM["booking stream handler"]
@@ -60,7 +60,7 @@ flowchart TB
 - **AppSync GraphQL API** — dual auth: API key for guest flows, Cognito User
   Pools + IAM for authenticated admin flows, on one schema.
 - **Resolver Lambda** — handles nearly every GraphQL field (bookings, day
-  locks, audit events, the chat assistant) through one function, with a
+  locks, audit events, the operator agent) through one function, with a
   permissions module enforcing per-facility/per-code access against Cognito
   claims. One field (`notifySlotFreed`) bypasses it entirely via a no-op
   AppSync JS resolver, used purely to fan out a subscription event.
@@ -71,8 +71,9 @@ flowchart TB
   smart-lock passcodes, plus scheduled maintenance Lambdas (passcode
   scheduling/cleanup, unlock-record polling) and a webhook receiver for
   TTLock's own unlock-event callbacks.
-- **Chat assistant** — a tool-using Bedrock/Claude integration invoked from
-  inside the resolver Lambda, not called directly from the client.
+- **Operator agent (Rezzy)** — a Bedrock/Claude tool-use loop invoked from
+  inside the resolver Lambda, not called directly from the client; its tools
+  act on live facility data through the same services as the API.
 
 ## Key decisions & trade-offs
 
@@ -102,6 +103,25 @@ The chat feature is a resolver field, not a client-side call to Bedrock —
 model access, tool definitions, and any facility-specific context stay in
 the Lambda. The client only ever sees a GraphQL `chat` mutation, the same
 shape as every other field.
+
+**Rezzy is a tool-using agent for operators and admins.**
+It works on live facility data: lists bookings and stats, cancels bookings,
+rotates, locks and unlocks passcodes, clears day locks, changes booking
+cooldowns, and (admin only) locks the whole facility or emails a CSV report.
+The model chooses which tools to call and in what order. Domain errors, like
+a booking that no longer exists, come back to it as tool results, so it can
+explain them instead of failing.
+
+**Permissions are enforced server-side, not by the prompt.**
+The model only sees tools allowed for the caller's role, and the executor
+checks the role and passcode ownership again before running anything. A
+prompt injection can't do more than the user could do directly. Reports
+always go to the signed-in user's own address.
+
+**Every write needs a confirmation.**
+The agent states exactly what it will do and waits for a plain "yes". This
+guards against misread requests rather than attacks; the security boundary
+is the permission check above, so the confirmation can live in the prompt.
 
 ## Notable bugs & fixes
 
