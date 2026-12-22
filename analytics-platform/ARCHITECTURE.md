@@ -4,7 +4,7 @@
 
 A serverless platform that ingests European energy-market data (day-ahead
 electricity prices, cross-border flows, futures, balancing-market costs, coal
-and oil benchmarks) from five external sources, stores it in one shared
+and oil benchmarks) from external sources, stores it in one shared
 DynamoDB table, and turns it into three outputs: interactive charts published
 to two partner websites, a daily Excel report of balancing costs delivered by
 email, and a weekly/daily HTML+PDF market report with AI-generated commentary.
@@ -36,38 +36,33 @@ Lambda-to-Lambda calls between them.
 flowchart LR
     subgraph sources["External data sources"]
         ENTSOE["ENTSO-E API"]
-        EEX["EEX Group API"]
         PSE["PSE API"]
-        TGE["TGE website (scraped)"]
-        INVESTING["investing.com (scraped)"]
-        PSCMI["polskirynekwegla.pl\n(blocks AWS IP ranges)"]
+        OTHER["Other market data"]
+        PSCMI["polskirynekwegla.pl\n(unreachable from AWS)"]
     end
 
     subgraph ingestion["Ingestion — cron-triggered Lambdas"]
         L_ENTSOE["analytics-entsoe"]
-        L_EEX["analytics-eex"]
         L_PSE["analytics-pse-api"]
-        L_TGE["analytics-tge"]
+        L_OTHER["Other ingestion services"]
         L_RES["analytics-resources"]
         L_PUSH["analytics-resources\nPSCMI push ingestor"]
     end
 
-    PI["Raspberry Pi\n(residential IP,\nIAM Roles Anywhere)"]
+    PI["Raspberry Pi\n(outside AWS,\nIAM Roles Anywhere)"]
 
     ENTSOE --> L_ENTSOE
-    EEX --> L_EEX
     PSE --> L_PSE
-    TGE --> L_TGE
-    INVESTING --> L_RES
+    OTHER --> L_OTHER
+    OTHER --> L_RES
     PSCMI --> PI
     PI -- "SigV4-signed push" --> L_PUSH
 
     DB[("MarketDataTable\n(shared DynamoDB table)")]
 
     L_ENTSOE --> DB
-    L_EEX --> DB
     L_PSE --> DB
-    L_TGE --> DB
+    L_OTHER --> DB
     L_RES --> DB
     L_PUSH --> DB
 
@@ -105,18 +100,15 @@ flowchart LR
 **Ingestion (write to the shared table, cron-triggered only):**
 - `analytics-entsoe` — day-ahead prices and cross-border physical flows,
   27 EventBridge schedules covering 13 bidding areas and 8 border pairs.
-- `analytics-eex` — daily settlement prices/volumes for electricity futures
-  (DE, ES, FR, IT, PL) and TTF gas, 18 schedules.
 - `analytics-pse-api` — 7 Polish balancing-market feeds (price forecasts,
   system balance, trading-mode costs) from PSE's official API.
-- `analytics-tge` — Warsaw Commodity Exchange futures and intraday auction
-  data, scraped (no official API), with explicit DST-aware handling of
-  intraday slot shifts.
-- `analytics-resources` — ARA coal and Brent crude futures, scraped
-  concurrently from investing.com, plus the Polish PSCMI 1 coal index. PSCMI 1
-  doesn't go through the same scraper: its source blocks AWS at the network
-  level, so a Raspberry Pi with a residential IP fetches it and pushes the
-  data to a second, dedicated ingestor Lambda instead (see below).
+- Two further services — electricity and gas futures and intraday auction
+  data, with explicit DST-aware handling of intraday slot shifts.
+- `analytics-resources` — ARA coal and Brent crude futures, fetched
+  concurrently, plus the Polish PSCMI 1 coal index. PSCMI 1 takes a different
+  route: its source can't be reached from AWS, so a Raspberry Pi outside AWS
+  fetches it and pushes the data to a second, dedicated ingestor Lambda
+  instead (see below).
 
 **Consumers (read from the shared table, never from external APIs directly):**
 - `analytics-charts` — generates 12 chart types in 2 color themes as static
@@ -170,26 +162,24 @@ credentials without leaking them into image layers or the uploaded
 CloudFormation template — a deliberate workaround for a real gap between `uv`
 workspaces and SAM's build model, not an accident.
 
-**Concurrent scraping instead of one Lambda per source.**
-`analytics-resources` runs three independent scrapers (ARA coal, Brent, PSCMI)
-inside a single invocation via `ThreadPoolExecutor`, rather than three
-separate Lambdas with their own schedules. All three are small, I/O-bound,
-and share no state, so fanning them out inside one function avoids the
-overhead of three extra Lambda deployments and EventBridge rules for what is,
-in practice, one logical "fetch today's commodity benchmarks" job.
+**Concurrent fetching instead of one Lambda per source.**
+`analytics-resources` fetches ARA coal and Brent inside a single invocation
+via `ThreadPoolExecutor`, rather than in two separate Lambdas with their own
+schedules. Both are small, I/O-bound, and share no state, so fanning them out
+inside one function avoids an extra Lambda deployment and EventBridge rule for
+what is, in practice, one logical "fetch today's commodity benchmarks" job.
+PSCMI 1 is the exception, for the reason below.
 
-**A residential-IP relay for a source that blocks AWS outright.**
-One of `analytics-resources`'s data sources firewalls off the entire AWS ASN
-range at the network level, so no Lambda in any region can reach it directly
-— this isn't a rate limit or bot-detection heuristic to work around, the TCP
-connection itself never completes. Running the scraper on a non-AWS host
-solves reachability, but raises a second problem: how that host authenticates
-to a service that only accepts calls from IAM principals, without embedding
-long-lived AWS credentials on a device sitting on a residential network. The
-answer is IAM Roles Anywhere: the device holds a certificate issued by a
-private CA, trades it for short-lived AWS credentials via a credential
-helper, and SigV4-signs a push to a dedicated Lambda Function URL — the
-device never holds anything more sensitive than a certificate, and revoking
+**A relay for a source AWS can't reach.**
+One of `analytics-resources`'s data sources is unreachable from AWS: the TCP
+connection never completes, so no Lambda can fetch it directly. Running the
+fetcher on a non-AWS host solves reachability, but raises a second problem: how
+that host authenticates to a service that only accepts calls from IAM
+principals, without embedding long-lived AWS credentials on a device outside
+the cloud. The answer is IAM Roles Anywhere: the device holds a certificate
+issued by a private CA, trades it for short-lived AWS credentials via a
+credential helper, and SigV4-signs a push to a dedicated Lambda Function URL —
+the device never holds anything more sensitive than a certificate, and revoking
 access is just retiring that certificate's trust. The trade-off is an extra
 piece of physical infrastructure and a manual PKI step (issuing the device's
 client certificate) instead of a purely cloud-native pipeline — accepted
@@ -229,17 +219,15 @@ the actual numbers. A reminder that correctness bugs in an ingestion pipeline
 are the hardest kind to catch, because they don't fail loudly — they just
 quietly lie.
 
-**DST on TGE's intraday (RDB) market — a workaround for a bug that isn't
-mine to fix.** RDB auction slots shift by an hour on the last Sunday of March
-and October. Automating the transition was the original plan, but TGE's own
-website displays and numbers the slots incorrectly on those two days each
-year — the source itself is inconsistent, so there's nothing to correctly
-parse automatically. `analytics-tge` now detects those two calendar dates and
-deliberately raises instead of ingesting; the two annual transitions are
-backfilled by hand from a TGE-exported Excel file. It stays a manual step
-until TGE fixes their own display, not because automating it further would
-be hard, but because there's no correct automated answer available from the
-source.
+**DST on an intraday market — a workaround for a bug that isn't mine to
+fix.** Intraday auction slots shift by an hour on the last Sunday of March and
+October. Automating the transition was the original plan, but the source data
+is inconsistent on those two days each year, so there's nothing to correctly
+parse automatically. The ingestion service now detects those two calendar
+dates and deliberately raises instead of ingesting; the two annual transitions
+are backfilled by hand. It stays a manual step not because automating it
+further would be hard, but because there's no correct automated answer
+available from the source.
 
 **A two-day, three-layer build-system debugging arc.** Migrating
 `analytics-weekly-report` to a `uv`-based multi-Lambda build surfaced three
