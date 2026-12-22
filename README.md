@@ -22,6 +22,8 @@ Each project below has its own `ARCHITECTURE.md` with a diagram, tech stack, and
 
 ## Also worth a look
 
-**[parrot](./parrot/ARCHITECTURE.md)** — a home-automation side project: a Raspberry Pi with a CC1101 radio that clones two 433 MHz LED remotes and runs sunrise/sunset lighting scenes tied to the actual sun. Low-level rather than cloud work — a protocol reverse-engineered from SDR captures, microsecond pulse timing, and a concurrency design built around a single shared radio.
+**[parrot-ha](./parrot-ha/ARCHITECTURE.md)** — presence sensing, lighting and heating at home, built around Home Assistant: ESP32 boards with custom ESPHome components in C++ that drive 433 MHz lamps and measure and correct a lamp's flicker, a Bluetooth lamp integration in Python that recovers from power cuts on its own, and heating that keeps working when its gateway doesn't.
+
+**[parrot](./parrot/ARCHITECTURE.md)** — parrot-ha's predecessor, now retired: a Raspberry Pi with a CC1101 radio that cloned two 433 MHz LED remotes, offered the lamps to Home Assistant over MQTT and listened to the real remotes to keep their state honest. Low-level rather than cloud work — a protocol reverse-engineered from SDR captures, microsecond pulse timing, a one-way radio link with no acknowledgements, and a concurrency design built around a single shared radio.
 
 **[feelgut](https://feelgut.pl)** — a Nuxt 4 / Vue 3 site for a massage therapy business, built with `@nuxt/content` as a file-based CMS, FormKit + Zod for booking/contact forms, and AWS SES for email delivery. Included as evidence of frontend work rather than a deep architecture case study — the live site is the best way to see it.

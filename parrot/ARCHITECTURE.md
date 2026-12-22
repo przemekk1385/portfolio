@@ -1,125 +1,137 @@
 # parrot
 
+> Retired in December 2026: ESPHome boards took over the lamps, see
+> [parrot-ha](../parrot-ha/ARCHITECTURE.md). This page describes the service
+> as it was in its final form.
+
 ## Overview
 
-A home-automation side project that replaces two 433 MHz LED remotes with a
-Raspberry Pi. A CC1101 radio module clones the remotes' fixed-code protocol,
-and scheduled lighting scenes drive the lights through it: a weekday sunrise
-in the bedroom and living room, and a daily "extended day" in the living room
-that turns the light on before dusk at a cool 6500 K, shifts it to a warm
-2700 K through the evening, dims it and switches it off. The living room
-scenes follow the actual sunrise and sunset for the location, so they adapt
-to the season on their own. It runs every day at home - no cloud, no network
-dependency.
+A home-automation side project that replaced two 433 MHz LED remotes with a
+Raspberry Pi. A CC1101 radio module cloned the remotes' fixed-code protocol,
+and a small service offered both lamps to Home Assistant over MQTT: a
+dimmable one and a CCT one (2700-6500 K). parrot was a plain controller -
+the lighting scenes (a cool-to-warm evening, two sunrise-style mornings)
+lived in Home Assistant. It also listened to the real remotes, so pressing a
+button by hand didn't leave Home Assistant believing something false. It
+ran every day at home, without any cloud.
 
 ## Tech stack
 
-- Python 3.14 on a Raspberry Pi 4, `asyncio` for scene scheduling
+- Python 3.14 on a Raspberry Pi 4, `asyncio`, a systemd service
 - CC1101 sub-GHz transceiver: register configuration over SPI (`spidev`),
-  on-air data bit-banged on a GPIO pin (`RPi.GPIO`)
-- `astral` for local sunrise/sunset calculation, `loguru` for logging
+  on-air data bit-banged on a GPIO pin (`RPi.GPIO`), received edges with
+  kernel timestamps (`gpiod`)
+- `aiomqtt`; Mosquitto and Home Assistant in Docker on the same Pi
 - `rtl_433` + an SDR dongle for capturing and measuring the original remotes
-- `uv` for dependency management and deployment, cron for scheduling
-- pytest with `time-machine` and `pytest-mock`, 100% coverage without
-  hardware; ruff; GitHub Actions CI
+- `uv` for dependency management and deployment, `loguru` for logging
+- pytest with `pytest-mock`, 99% coverage without hardware; ruff, ty;
+  GitHub Actions CI
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    CRON["cron"] -->|weekdays, early morning| SUNRISE["sunrise.py"]
-    CRON -->|daily, early afternoon| SUNSET["sunset.py\n(waits for dusk)"]
+    HA["Home Assistant\n(scenes as packages)"] <-->|MQTT discovery,\ncommands, state| BROKER["Mosquitto"]
+    BROKER <--> CLIENT["MqttClient"]
 
-    SUNRISE --> BED["bedroom_sunrise"]
-    SUNRISE --> LRS["living_room_sunrise\n(skipped in daylight)"]
-    SUNSET --> LRE["living_room_sunset"]
+    CLIENT --> MLAMP["MqttLamp\n(topics, payloads)"]
+    MLAMP --> LAMP["Lamp\n(assumed state, in_sync)"]
+    LAMP --> REMOTE["LedRemote\n(buttons, slider)"]
+    REMOTE -->|Command + Future| WORKER["radio worker\n(one per process)"]
+    WORKER -->|Frame → pulses| RADIO["CC1101"]
+    RADIO -->|OOK @ 433 MHz| LIGHTS["LED lamps"]
 
-    BED --> BR["BrightnessRemote"]
-    LRS --> CT["ColorTempRemote"]
-    LRE --> CT
-
-    BR -->|Frame → pulses| RADIO["CC1101\n(context manager)"]
-    CT -->|Frame → pulses| RADIO
-    RADIO -->|OOK @ 433 MHz| LIGHTS["LED lights"]
-
-    CLOCK["clock\n(now, sunrise/sunset)"] -.-> BED
-    CLOCK -.-> LRS
-    CLOCK -.-> LRE
+    PILOT["real remotes"] -->|OOK @ 433 MHz| RADIO
+    RADIO -->|GDO0 edges| DECODER["Decoder"]
+    DECODER -->|received frames| CLIENT
 ```
 
 ## Components
 
-- **`CC1101`** - owns the hardware: opens SPI, resets and configures the
-  chip for ASK/OOK on entering the context, idles it and releases the GPIO
-  pin on exit (also on error). `transmit(pulses)` plays a list of
-  (high, low) microsecond pairs on the data pin.
-- **`Frame` / `LedRemote`** - pure protocol encoding: a button value becomes
-  a checksummed code, sent as a preamble, two sync pulses and two code blocks
-  of pulse-width-encoded bits. Remotes expose the buttons (`on()`, `slider()`,
-  brightness steps) and map a domain value - percent or kelvin - onto the
-  remotes' shared slider byte range.
-- **Scenes** - one module per scene holding its own timing constants and an
-  `async run(radio)`. A scene builds its own remote from the shared radio.
-- **`clock`** - wall-clock helpers shared by the scenes: `now`, `at`,
-  `sleep_until`, and sunrise/sunset for the configured location.
-- **Entrypoints** - thin scripts run by cron: open the radio once, run the
-  scenes, report failures.
+- **`radio`** - the hardware and the protocol. `CC1101` owns SPI and the
+  data pin as a context manager; `Frame` turns a button value into a
+  checksummed code and pulse-width-encoded pulses; the radio worker is the
+  only code that touches the radio - it transmits queued commands and
+  listens in between; `Decoder` turns received edges back into frames;
+  `lock` keeps a second process (a manual send script) off the radio.
+- **`lighting`** - what the lights do. `LedRemote` exposes the buttons and
+  maps a domain value (percent, kelvin) onto the remotes' shared slider byte
+  range. `Lamp` pairs a remote with the lamp's assumed state: `apply(state)`
+  sends only what changes, `receive(value)` takes what the real remote sent.
+  `DimmableLamp` sets brightness by slider, `CctLamp` by relative steps.
+- **`mqtt`** - the lamps in Home Assistant. `MqttLamp` builds the discovery
+  config, payloads and a sync sensor per setting; `MqttClient` restores the
+  retained state, announces the lamps, applies commands and received frames,
+  and reconnects on its own.
+- **Scenes** - Home Assistant scripts and their automations, kept in the
+  repo as packages and mounted read-only into the container. Their steps are
+  computed from start and end values and times; parrot rounds them to what
+  the lamp can actually do.
 
 ## Key decisions & trade-offs
 
 **Timing measured, not taken from a datasheet.** The remotes' protocol was
 reverse-engineered by capturing real button presses with `rtl_433` and
-measuring pulse widths, sync lengths and bit periods. Even the carrier is
-set about 50 kHz below the measured frequency, to cancel the offset the
-CC1101's frequency registers introduce when rounding. The register table
-was cross-checked against an existing open-source driver rather than
-derived from the datasheet alone.
+measuring pulse widths, sync lengths and bit periods. The carrier is set
+about 50 kHz below the intended frequency, an empirical correction for the
+module's crystal offset. The register table was cross-checked against an
+existing open-source driver rather than derived from the datasheet alone.
+The CCT lamp was measured too, by eye: its controller flickers at some
+colour temperature and brightness combinations, so 110 of them were checked
+and for a while only the colour temperatures that never flickered were sent.
+Its successor measures the flicker with a light sensor instead.
 
-**One radio, one process.** The CC1101 and its data pin are a single shared
-resource: two processes transmitting at once interleave their pulses into
-garbage, and one process releasing the pin when it finishes can cut off
-the other. The original
-setup ran the bedroom and living-room sunrises as two cron jobs starting in
-the same minute - exactly that failure mode. Scenes that overlap in time now run
-as `asyncio` tasks in one process sharing one radio, and the radio is only
-opened once a scene actually has something to send (the sunset entrypoint
-waits for dusk before opening it).
+**A plain controller; automation in Home Assistant.** parrot used to run its
+own scenes from the clock, the sun and a forecast of sunlight on the
+windows, with its own web panel. All of that went: Home Assistant already
+has scheduling, sun triggers and a UI, and keeping both meant coordinating
+scenes with manual commands. The lamps are offered through MQTT discovery,
+one topic per setting with a bare value - the JSON schema was tried first
+and dropped, since Home Assistant sends only the fields that changed and
+that needed partial models and merging.
+
+**One radio, one owner.** The CC1101 and its data pin are a single shared
+resource: two writers interleave their pulses into garbage. Between
+processes a `flock` refuses the second one; inside the process only the
+radio worker transmits. Remotes put a command with a `Future` on its queue
+and await it, so a transmit error reaches whoever sent the command.
 
 **`asyncio`, not threads.** A "1" bit is a 224 µs pulse. With threads, a
 second thread waking up mid-frame can hold the GIL for milliseconds and
-stretch that pulse into something the receiver rejects - a lock around
-`transmit()` doesn't help, because the other thread isn't transmitting, just
-running. With `asyncio`, `transmit()` stays synchronous and blocks the event
-loop for the ~60 ms of a frame on purpose: nothing can run mid-frame, and
-the other scene is delayed by at most one frame, which nobody sees on a
-light.
+stretch that pulse into something the receiver rejects. With `asyncio`,
+`transmit()` stays synchronous and blocks the event loop for the ~60 ms of
+a frame on purpose: nothing can run mid-frame, and anything else waits at
+most one frame. Receiving follows suit - edges are read in the event loop
+with kernel timestamps, so no thread competes with the transmit timing.
 
 **A minimum interval per receiver, awaited.** Receivers need time between
-frames; scenes used to send `on()` and a slider command ~70 ms apart. The
-remote enforces a minimum gap since its previous frame, awaiting only the
-remainder - so a scene's own pacing is untouched, back-to-back commands are
-spaced out, and waiting never blocks the other scene. The gap is per remote,
-not per radio: two lights don't interfere with each other.
+frames. The worker enforces a minimum gap per remote since its previous
+frame, awaiting only the remainder - callers never add technical pauses,
+and two lamps don't slow each other down.
 
-**No feedback channel, so saturate.** The link is one-way; the software
-never knows the light's current brightness. Brightness only has relative
-up/down steps, so a scene that needs a known starting point sends more steps
-than the full range (12 for a range of 10) and lands on the end stop
-regardless of where it started - or of one frame lost on the air.
+**No feedback channel, so assume and repeat.** The link is one-way: nothing
+confirms a frame arrived. The state is optimistic - published retained
+after every change and restored from the broker after a restart without
+sending anything. On, off and the absolute sliders are sent three times (a
+lost "off" would leave the light on all night). Relative brightness steps
+are never repeated, since the lamp might count a repeat twice; instead,
+steps that end on an end stop add a margin, which beyond the stop does
+nothing. A dragged slider's burst of commands is coalesced and only the
+last one is applied.
 
-**Scenes follow the clock, not elapsed time.** The sunset scene's colour
-temperature is a function of the time of day. On long summer days the light
-turns on late, mid-transition, at the temperature that matches that moment
-instead of starting from 6500 K. The morning living-room scene works the
-other way round: it turns the light off 40 minutes after sunrise and doesn't
-run at all when daylight would arrive before it finishes.
+**Listen to the real remotes instead of counting their steps.** A held
+button repeats its frame every ~72 ms while the lamp moves a step every
+~0.35 s, so received steps can't be counted reliably. On and off update the
+state directly. Anything else only marks the setting it changes as out of
+sync; the next command then sets it from a known point - the CCT lamp's
+brightness from a sure minimum, the sliders directly. Home Assistant shows
+out-of-sync settings as problem sensors on the lamp's device.
 
 **Tests without hardware.** `RPi.GPIO` refuses to even import off a Pi, so
 the test suite replaces the hardware modules with stubs before import,
-checks the driver against mocked SPI/GPIO calls, and runs hour-long scenes
-instantly on a virtual clock (`time-machine`, with `asyncio.sleep` shifting
-the clock). Every refactor of the transmit path was also verified by
-comparing the full GPIO/SPI trace before and after.
+checks the driver against mocked SPI/GPIO calls, drives the worker with an
+autospec radio, and talks to a mocked MQTT broker. The decoder is tested on
+synthetic edges with jitter and surrounding noise.
 
 ## Notable bugs & fixes
 
@@ -128,10 +140,20 @@ after the final bit of a block - it looked redundant, since a sync pulse
 follows anyway - silently corrupted every transmission. Each bit now always
 gets its full period, whatever follows it.
 
-**Two schedules, one minute, one radio.** Both morning scenes were cron
-jobs starting at the same time, each opening and resetting the radio on its
-own. The problem surfaced not from a visible failure but while refactoring
-the radio into a shared resource and asking who owns it - plausibly because
-the scenes re-send the slider position every few seconds, so a corrupted
-frame is soon replaced by a good one. Merged into one process as described
-above.
+**Two schedules, one minute, one radio.** In the cron era both morning
+scenes started at the same time, each opening and resetting the radio on
+its own. The problem surfaced not from a visible failure but while
+refactoring the radio into a shared resource and asking who owns it. It is
+what led to the single radio owner described above.
+
+**Silence is not deafness.** Long stretches without received edges looked
+like a receiver that had stopped working, and a watchdog restarting it
+after silence was tried. It changed nothing: the demodulator simply holds
+its output low when no transmitter is on air, and real frames kept
+arriving. The watchdog was dropped.
+
+**One sync flag was too coarse.** At first a single flag marked the whole
+CCT lamp as changed by the remote, so moving its colour-temperature slider
+by hand made the next command reset the brightness too - all the way down
+and back up. Tracking sync per setting fixed it: only what the remote
+actually changed is set again.
