@@ -35,34 +35,31 @@ Lambda-to-Lambda calls between them.
 ```mermaid
 flowchart LR
     subgraph sources["External data sources"]
-        ENTSOE["ENTSO-E API"]
-        PSE["PSE API"]
-        OTHER["Other market data"]
-        PSCMI["polskirynekwegla.pl\n(unreachable from AWS)"]
+        GRID["Grid operators"]
+        EXCHANGES["Power exchanges"]
+        COMMODITIES["Commodity markets"]
+        COAL["Coal index\n(unreachable from AWS)"]
     end
 
     subgraph ingestion["Ingestion — cron-triggered Lambdas"]
-        L_ENTSOE["analytics-entsoe"]
-        L_PSE["analytics-pse-api"]
-        L_OTHER["Other ingestion services"]
+        L_GRID["Grid data ingestion\n(2 services)"]
+        L_EXCHANGES["Exchange data ingestion\n(2 services)"]
         L_RES["analytics-resources"]
-        L_PUSH["analytics-resources\nPSCMI push ingestor"]
+        L_PUSH["analytics-resources\ncoal index push ingestor"]
     end
 
     PI["Raspberry Pi\n(outside AWS,\nIAM Roles Anywhere)"]
 
-    ENTSOE --> L_ENTSOE
-    PSE --> L_PSE
-    OTHER --> L_OTHER
-    OTHER --> L_RES
-    PSCMI --> PI
+    GRID --> L_GRID
+    EXCHANGES --> L_EXCHANGES
+    COMMODITIES --> L_RES
+    COAL --> PI
     PI -- "SigV4-signed push" --> L_PUSH
 
     DB[("MarketDataTable\n(shared DynamoDB table)")]
 
-    L_ENTSOE --> DB
-    L_PSE --> DB
-    L_OTHER --> DB
+    L_GRID --> DB
+    L_EXCHANGES --> DB
     L_RES --> DB
     L_PUSH --> DB
 
@@ -98,22 +95,21 @@ flowchart LR
 ## Components
 
 **Ingestion (write to the shared table, cron-triggered only):**
-- `analytics-entsoe` — day-ahead prices and cross-border physical flows,
-  27 EventBridge schedules covering 13 bidding areas and 8 border pairs.
-- `analytics-pse-api` — 7 Polish balancing-market feeds (price forecasts,
-  system balance, trading-mode costs) from PSE's official API.
-- Two further services — electricity and gas futures and intraday auction
-  data, with explicit DST-aware handling of intraday slot shifts.
-- `analytics-resources` — ARA coal and Brent crude futures, fetched
-  concurrently, plus the Polish PSCMI 1 coal index. PSCMI 1 takes a different
-  route: its source can't be reached from AWS, so a Raspberry Pi outside AWS
-  fetches it and pushes the data to a second, dedicated ingestor Lambda
-  instead (see below).
+- Grid data (two services) — day-ahead prices and cross-border physical flows,
+  27 EventBridge schedules covering 13 bidding areas and 8 border pairs; and
+  7 Polish balancing-market feeds (price forecasts, system balance,
+  trading-mode costs).
+- Exchange data (two services) — electricity and gas futures and intraday
+  auction data, with explicit DST-aware handling of intraday slot shifts.
+- `analytics-resources` — coal and oil futures, fetched concurrently, plus a
+  Polish coal index. The index takes a different route: its source can't be
+  reached from AWS, so a Raspberry Pi outside AWS fetches it and pushes the
+  data to a second, dedicated ingestor Lambda instead (see below).
 
 **Consumers (read from the shared table, never from external APIs directly):**
 - `analytics-charts` — generates 12 chart types in 2 color themes as static
   Plotly HTML, published to S3/CloudFront.
-- `analytics-excel-export` — daily 8-sheet Excel report of PSE balancing
+- `analytics-excel-export` — daily 8-sheet Excel report of balancing
   costs, emailed via SES.
 - `analytics-weekly-report` — daily and weekly HTML+PDF market reports with
   AI-generated commentary (Bedrock/Claude), gated behind a moderator
@@ -163,12 +159,12 @@ CloudFormation template — a deliberate workaround for a real gap between `uv`
 workspaces and SAM's build model, not an accident.
 
 **Concurrent fetching instead of one Lambda per source.**
-`analytics-resources` fetches ARA coal and Brent inside a single invocation
+`analytics-resources` fetches coal and oil futures inside a single invocation
 via `ThreadPoolExecutor`, rather than in two separate Lambdas with their own
 schedules. Both are small, I/O-bound, and share no state, so fanning them out
 inside one function avoids an extra Lambda deployment and EventBridge rule for
 what is, in practice, one logical "fetch today's commodity benchmarks" job.
-PSCMI 1 is the exception, for the reason below.
+The Polish coal index is the exception, for the reason below.
 
 **A relay for a source AWS can't reach.**
 One of `analytics-resources`'s data sources is unreachable from AWS: the TCP
@@ -210,9 +206,9 @@ organization.
 
 ## Notable bugs & fixes
 
-**A silent, reversed cross-border flow direction.** `analytics-entsoe` had
-its `eic_from`/`eic_to` mapped backwards onto ENTSO-E's `in_Domain`/
-`out_Domain` query parameters, which inverted every import/export value the
+**A silent, reversed cross-border flow direction.** One of the
+grid data services had the two sides of each border mapped backwards onto the
+source API's query parameters, which inverted every import/export value the
 service wrote — every flow looked like it was going the opposite way. Nothing
 threw or logged an error; it shipped until someone caught it by inspecting
 the actual numbers. A reminder that correctness bugs in an ingestion pipeline

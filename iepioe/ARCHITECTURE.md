@@ -39,9 +39,8 @@ flowchart LR
 ```
 
 - **Charts** — a `VChart` component builds an iframe `src` by concatenating
-  a runtime-configured base URL with a fixed path prefix and a chart name
-  (e.g. `entsoe_day_ahead_prices`, `pse_cen`), plus a
-  cache-busting parameter. Each name maps directly to one of the ingestion
+  a runtime-configured base URL with a fixed path prefix and a chart name,
+  plus a cache-busting parameter. Each name maps directly to one of the ingestion
   services in analytics-platform — the chart is a pre-rendered HTML page,
   not data fetched and rendered client-side.
 - **Reports** — a composable fetches a JSON index (e.g. the current week's

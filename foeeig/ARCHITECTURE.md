@@ -36,8 +36,7 @@ flowchart LR
 
 Same mechanism as iepioe: a `VChart` component iframes pre-rendered chart
 HTML from a CDN, addressed by a name that maps to one of analytics-platform's
-ingestion services (`pse_cen`, `entsoe_day_ahead_prices`,
-and so on); a report-browsing composable fetches a JSON
+ingestion services; a report-browsing composable fetches a JSON
 index through a same-origin Nitro API route that proxies to the reports CDN
 server-side, then renders the selected report in an iframe. No shared SDK or
 typed contract — just a path convention both sides honor
