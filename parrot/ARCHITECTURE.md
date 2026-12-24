@@ -30,14 +30,14 @@ ran every day at home, without any cloud.
 ## Architecture
 
 ```mermaid
-flowchart LR
-    HA["Home Assistant\n(scenes as packages)"] <-->|MQTT discovery,\ncommands, state| BROKER["Mosquitto"]
+flowchart TB
+    HA["Home Assistant<br/>(scenes as packages)"] <-->|MQTT discovery,<br/>commands, state| BROKER["Mosquitto"]
     BROKER <--> CLIENT["MqttClient"]
 
-    CLIENT --> MLAMP["MqttLamp\n(topics, payloads)"]
-    MLAMP --> LAMP["Lamp\n(assumed state, in_sync)"]
-    LAMP --> REMOTE["LedRemote\n(buttons, slider)"]
-    REMOTE -->|Command + Future| WORKER["radio worker\n(one per process)"]
+    CLIENT --> MLAMP["MqttLamp<br/>(topics, payloads)"]
+    MLAMP --> LAMP["Lamp<br/>(assumed state, in_sync)"]
+    LAMP --> REMOTE["LedRemote<br/>(buttons, slider)"]
+    REMOTE -->|Command + Future| WORKER["radio worker<br/>(one per process)"]
     WORKER -->|Frame → pulses| RADIO["CC1101"]
     RADIO -->|OOK @ 433 MHz| LIGHTS["LED lamps"]
 

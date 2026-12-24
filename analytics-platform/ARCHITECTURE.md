@@ -33,22 +33,22 @@ Lambda-to-Lambda calls between them.
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph sources["External data sources"]
         GRID["Grid operators"]
         EXCHANGES["Power exchanges"]
         COMMODITIES["Commodity markets"]
-        COAL["Coal index\n(unreachable from AWS)"]
+        COAL["Coal index<br/>(unreachable from AWS)"]
     end
 
     subgraph ingestion["Ingestion — cron-triggered Lambdas"]
-        L_GRID["Grid data ingestion\n(2 services)"]
-        L_EXCHANGES["Exchange data ingestion\n(2 services)"]
+        L_GRID["Grid data ingestion<br/>(2 services)"]
+        L_EXCHANGES["Exchange data ingestion<br/>(2 services)"]
         L_RES["analytics-resources"]
-        L_PUSH["analytics-resources\ncoal index push ingestor"]
+        L_PUSH["analytics-resources<br/>coal index push ingestor"]
     end
 
-    PI["Raspberry Pi\n(outside AWS,\nIAM Roles Anywhere)"]
+    PI["Raspberry Pi<br/>(outside AWS,<br/>IAM Roles Anywhere)"]
 
     GRID --> L_GRID
     EXCHANGES --> L_EXCHANGES
@@ -56,7 +56,7 @@ flowchart LR
     COAL --> PI
     PI -- "SigV4-signed push" --> L_PUSH
 
-    DB[("MarketDataTable\n(shared DynamoDB table)")]
+    DB[("MarketDataTable<br/>(shared DynamoDB table)")]
 
     L_GRID --> DB
     L_EXCHANGES --> DB
@@ -73,22 +73,22 @@ flowchart LR
     DB --> L_EXCEL
     DB --> L_WEEKLY
 
-    PKG["analytics-data / analytics-utils\n(CodeArtifact package,\nshared data-access layer)"]
+    PKG["analytics-data / analytics-utils<br/>(CodeArtifact package,<br/>shared data-access layer)"]
     PKG -. imported at build time .-> L_CHARTS
     PKG -. imported at build time .-> L_EXCEL
     PKG -. imported at build time .-> L_WEEKLY
 
-    S3C["S3 + CloudFront\n(static chart HTML)"]
-    SES1["Email (SES)\nExcel attachment"]
-    SES2["Email (SES)\nHTML + PDF report"]
-    BEDROCK["Amazon Bedrock\n(AI commentary)"]
+    S3C["S3 + CloudFront<br/>(static chart HTML)"]
+    SES1["Email (SES)<br/>Excel attachment"]
+    SES2["Email (SES)<br/>HTML + PDF report"]
+    BEDROCK["Amazon Bedrock<br/>(AI commentary)"]
 
     L_CHARTS --> S3C
     L_EXCEL --> SES1
     L_WEEKLY --> SES2
     L_WEEKLY <--> BEDROCK
 
-    SITES["iepioe / foeeig\n(partner websites)"]
+    SITES["iepioe / foeeig<br/>(partner websites)"]
     S3C -. embedded as iframe .-> SITES
 ```
 

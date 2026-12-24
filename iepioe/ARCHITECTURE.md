@@ -25,17 +25,17 @@ assets that `analytics-platform` publishes as static files to S3/CloudFront,
 referenced purely by a URL naming convention:
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph analytics["analytics-platform"]
         CHARTS["analytics-charts"]
-        REPORTS["analytics-weekly-report /\nanalytics-excel-export"]
+        REPORTS["analytics-weekly-report /<br/>analytics-excel-export"]
     end
 
-    CHARTS -->|publishes static HTML| CDN1["S3 + CloudFront\n(charts)"]
-    REPORTS -->|publishes index + files| CDN2["S3 + CloudFront\n(reports)"]
+    CHARTS -->|publishes static HTML| CDN1["S3 + CloudFront<br/>(charts)"]
+    REPORTS -->|publishes index + files| CDN2["S3 + CloudFront<br/>(reports)"]
 
     CDN1 -->|"iframe src (client-side)"| SITE["iepioe"]
-    CDN2 -->|"fetched via server-side\nproxy route"| SITE
+    CDN2 -->|"fetched via server-side<br/>proxy route"| SITE
 ```
 
 - **Charts** — a `VChart` component builds an iframe `src` by concatenating
