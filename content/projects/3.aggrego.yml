@@ -1,0 +1,17 @@
+name: aggrego
+description: News aggregator for the Polish energy sector. Reads 15+ sources, extracts full articles and ranks them for a newsletter.
+stack: Next.js, React, TypeScript, AppSync, Python, DynamoDB, Bedrock
+technologies:
+  - AWS
+  - Python
+  - TypeScript
+  - React
+  - AI
+architecture: /aggrego
+highlights:
+  - title: Ranking without training a model
+    text: Each article is embedded once and compared with those picked for earlier newsletters. The reference set grows with every issue sent.
+  - title: One slow site can’t hold up the rest
+    text: Reading feeds and extracting articles are separate functions joined by a database stream.
+  - title: Caught before the first deploy
+    text: An index carrying whole articles would have hit a query size limit within weeks. It now holds only the attribute the query reads.

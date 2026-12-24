@@ -1,0 +1,17 @@
+name: wellrez
+description: Booking for wellness centers where a confirmed reservation also opens the door, through temporary passcodes on smart locks.
+stack: Next.js, React, TypeScript, AppSync, Python, DynamoDB, Bedrock, SST
+technologies:
+  - AWS
+  - Python
+  - TypeScript
+  - React
+  - AI
+architecture: /wellrez
+highlights:
+  - title: A lock outage is not a failed booking
+    text: Bookings are saved first. A stream handler then talks to the lock provider, with retries and a dead-letter queue behind it.
+  - title: An agent that can’t exceed its user
+    text: Operators manage the facility by chatting with an AI agent. Permissions are checked on the server before each tool runs, so a prompt injection gains nothing extra.
+  - title: Two guests, one slot
+    text: Simultaneous bookings could overwrite each other. A conditional write now lets only the first one through.

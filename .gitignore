@@ -1,2 +1,13 @@
-.DS_Store
+.cache/
+.data/
 .idea/
+.nitro/
+.nuxt/
+.output/
+.vercel/
+node_modules/
+
+*.log*
+.DS_Store
+.env*
+dist

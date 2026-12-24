@@ -1,0 +1,45 @@
+@import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap")
+	layer(base);
+@import url("https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&display=swap")
+	layer(base);
+
+@import "tailwindcss";
+
+@plugin "@tailwindcss/typography";
+
+@theme {
+	--color-night: #020101;
+	--color-soot: #0f0c0b;
+	--color-ink: #f4f1ee;
+	--color-ash: #aaa39e;
+	--color-rule: #2b2725;
+	--color-ember: #ff5130;
+
+	--font-instrument-sans: "Instrument Sans", system-ui, sans-serif;
+	--font-sofia-sans-condensed:
+		"Sofia Sans Condensed", "Arial Narrow", sans-serif;
+}
+
+@layer base {
+	html {
+		@apply bg-night text-ink font-instrument-sans scroll-pt-6 scheme-dark;
+	}
+
+	body {
+		@apply overflow-x-clip text-[1.0625rem] leading-[1.55];
+	}
+
+	h1,
+	h2,
+	h3 {
+		@apply font-sofia-sans-condensed leading-none font-extrabold text-balance;
+	}
+
+	p {
+		@apply max-w-[62ch];
+	}
+
+	:focus-visible {
+		@apply outline-ember outline-2 outline-offset-3;
+	}
+}

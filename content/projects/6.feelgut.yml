@@ -1,0 +1,9 @@
+name: feelgut
+description: Website for a massage therapy business, with booking and contact forms.
+stack: Nuxt 4, Vue 3, Nuxt Content, FormKit, Zod, AWS SES
+technologies:
+  - Vue
+website: feelgut.pl
+highlights:
+  - title: Content in files
+    text: Pages are managed as files in the repository instead of a separate CMS. The live site is the best way to see this one.

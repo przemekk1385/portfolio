@@ -1,0 +1,15 @@
+name: analytics-platform
+description: Collects European energy-market data from grid operators, power exchanges and commodity markets, and turns it into charts, Excel exports and market reports with AI commentary. Two of the websites below run on its data.
+stack: Python, AWS Lambda, DynamoDB, EventBridge, Bedrock, SAM
+technologies:
+  - AWS
+  - Python
+  - AI
+architecture: /analytics-platform
+highlights:
+  - title: The AI never does arithmetic
+    text: Python computes every statistic first. The model only comments on finished numbers, a second pass checks its draft, and a moderator approves the report before it goes out.
+  - title: A source AWS can’t reach
+    text: One website is unreachable from AWS. A Raspberry Pi outside the cloud fetches the data and pushes it in with short-lived credentials from IAM Roles Anywhere.
+  - title: The bug that lied quietly
+    text: Cross-border flows were stored in the wrong direction. Nothing failed or logged an error; it surfaced only when someone looked at the numbers.
