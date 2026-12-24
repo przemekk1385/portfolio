@@ -1,0 +1,11 @@
+name: foeeig
+description: Website of a federation of Poland’s largest industrial electricity and gas consumers.
+stack: Nuxt 4, Vue 3, TypeScript, Tailwind CSS, Vercel
+technologies:
+  - TypeScript
+  - Vue
+architecture: /foeeig
+website: odbiorcyenergii.pl
+highlights:
+  - title: Same pipeline, second publisher
+    text: "It shares the integration pattern with iepioe: pre-rendered charts and a report browser served from a CDN."

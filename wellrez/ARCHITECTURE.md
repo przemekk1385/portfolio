@@ -30,25 +30,25 @@ email/SMS notifications for booking events.
 ```mermaid
 flowchart TB
     subgraph client["Next.js app — one deployment, hostname-routed"]
-        UI["React UI\n(guest site + admin panel)"]
+        UI["React UI<br/>(guest site + admin panel)"]
     end
 
-    UI -->|"GraphQL (Amplify client)"| APPSYNC["AppSync GraphQL API\n(API key + Cognito/IAM auth)"]
+    UI -->|"GraphQL (Amplify client)"| APPSYNC["AppSync GraphQL API<br/>(API key + Cognito/IAM auth)"]
 
-    APPSYNC --> RESOLVER["wellrez resolver\n(single Lambda, most fields)"]
+    APPSYNC --> RESOLVER["wellrez resolver<br/>(single Lambda, most fields)"]
 
-    RESOLVER --> DB[("WellRezDataTable\nDynamoDB, single-table + 2 GSIs")]
-    RESOLVER --> BEDROCK["Amazon Bedrock\n(Claude — operator agent, tool use)"]
-    RESOLVER --> NOTIFY["SES / SNS\nemail + SMS"]
+    RESOLVER --> DB[("WellRezDataTable<br/>DynamoDB, single-table + 2 GSIs")]
+    RESOLVER --> BEDROCK["Amazon Bedrock<br/>(Claude — operator agent, tool use)"]
+    RESOLVER --> NOTIFY["SES / SNS<br/>email + SMS"]
 
     DB -->|DynamoDB Stream| STREAM["booking stream handler"]
-    STREAM --> TTLOCK["TTLock API\n(smart-lock passcodes)"]
+    STREAM --> TTLOCK["TTLock API<br/>(smart-lock passcodes)"]
     STREAM -.on failure.-> DLQ["SQS DLQ"]
 
-    SCHED["passcode scheduler\n(EventBridge, every 5 min)"] --> TTLOCK
+    SCHED["passcode scheduler<br/>(EventBridge, every 5 min)"] --> TTLOCK
     CLEAN["passcode cleaner"] --> TTLOCK
     POLL["unlock-record poller"] --> TTLOCK
-    TTLOCK -->|webhook| CALLBACK["callback handler\n(API Gateway)"]
+    TTLOCK -->|webhook| CALLBACK["callback handler<br/>(API Gateway)"]
     CALLBACK --> DB
 ```
 

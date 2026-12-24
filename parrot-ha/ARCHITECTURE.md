@@ -29,25 +29,25 @@ printable enclosures for the boards.
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph board["presence board (ESP32-C6, one per lamp)"]
         RADAR["LD2410C radar"]
-        REMOTE["led_remote\n(assumed state, frame queue)"]
-        FLICKER["flicker\n(light sensor)"]
+        REMOTE["led_remote<br/>(assumed state, frame queue)"]
+        FLICKER["flicker<br/>(light sensor)"]
         FLICKER -->|shifts the colour temperature| REMOTE
     end
 
-    HA["Home Assistant\n(scenes, automations)"]
+    HA["Home Assistant<br/>(scenes, automations)"]
     RADAR -->|presence| HA
     HA <-->|ESPHome native API| REMOTE
     REMOTE -->|"CC1101, OOK @ 433 MHz"| LAMPS["LED lamps"]
     LAMPS -.->|light| FLICKER
 
-    HA <--> CASAMBI["parrot_casambi\n(integration)"]
+    HA <--> CASAMBI["parrot_casambi<br/>(integration)"]
     CASAMBI <-->|encrypted Bluetooth| CEILING["Casambi ceiling lamp"]
 
     HA <-->|RPC, retried| GATEWAY["gateway"]
-    GATEWAY <-->|Bluetooth| TRV["radiator valves\n(own schedule)"]
+    GATEWAY <-->|Bluetooth| TRV["radiator valves<br/>(own schedule)"]
 ```
 
 ## Components

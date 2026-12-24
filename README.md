@@ -2,10 +2,13 @@
 
 **Przemysław Kaliś** — Software Engineer, full-stack & cloud architecture (AWS serverless, TypeScript/React)
 
-This repository is architecture documentation, not code. It describes the design
-of a handful of production systems I've built — the problem each one solves, how
-it's put together, and the trade-offs behind non-obvious decisions — without
-exposing the underlying source, which stays in private repositories.
+**[iamkalis.dev](https://iamkalis.dev)**
+
+This repository holds my portfolio site and the architecture documentation it
+is built from. The docs describe the design of a handful of production systems
+I've built — the problem each one solves, how it's put together, and the
+trade-offs behind non-obvious decisions — without exposing the underlying
+source, which stays in private repositories.
 
 Each project below has its own `ARCHITECTURE.md` with a diagram, tech stack, and
 (for the larger systems) the reasoning behind key technical decisions.

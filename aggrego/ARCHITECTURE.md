@@ -26,15 +26,15 @@ articles as a review.
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     RSS["15+ RSS / web sources"] -->|hourly, one schedule per feed| INGESTOR["aggrego_ingestor"]
-    INGESTOR --> DB[("FeedsTable\nDynamoDB + GSI1/GSI2")]
-    DB -->|DynamoDB Stream| SCRAPER["aggrego_scrapper\n(trafilatura)"]
+    INGESTOR --> DB[("FeedsTable<br/>DynamoDB + GSI1/GSI2")]
+    DB -->|DynamoDB Stream| SCRAPER["aggrego_scrapper<br/>(trafilatura)"]
     SCRAPER -->|content, embedding, score| DB
-    SCRAPER --> BEDROCK["Amazon Bedrock\n(Cohere embeddings)"]
+    SCRAPER --> BEDROCK["Amazon Bedrock<br/>(Cohere embeddings)"]
 
-    UI["Next.js frontend\n(static, S3 + CloudFront)"] -->|"GraphQL (Amplify client)"| APPSYNC["AppSync GraphQL API\n(API key)"]
-    APPSYNC --> RESOLVER["aggrego_resolver\n(single Lambda)"]
+    UI["Next.js frontend<br/>(static, S3 + CloudFront)"] -->|"GraphQL (Amplify client)"| APPSYNC["AppSync GraphQL API<br/>(API key)"]
+    APPSYNC --> RESOLVER["aggrego_resolver<br/>(single Lambda)"]
     RESOLVER --> DB
     RESOLVER -->|submitReview| SES["Email via SES"]
 ```

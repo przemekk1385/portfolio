@@ -1,0 +1,11 @@
+name: iepioe
+description: Website of the Chamber of Industrial Energy and Energy Consumers, with live market charts and reports.
+stack: Nuxt 4, Vue 3, TypeScript, Tailwind CSS, Vercel
+technologies:
+  - TypeScript
+  - Vue
+architecture: /iepioe
+website: iep.org.pl
+highlights:
+  - title: Loosely coupled on purpose
+    text: Charts and reports arrive from analytics-platform as static files under an agreed path, so either side can be deployed without the other.
