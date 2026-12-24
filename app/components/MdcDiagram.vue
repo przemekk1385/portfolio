@@ -22,7 +22,10 @@ const container = useTemplateRef("container");
 
 onMounted(async () => {
 	const { default: mermaid } = await import("mermaid");
-	const fontFamily = getComputedStyle(document.body).fontFamily;
+	const styles = getComputedStyle(document.body);
+	const getColor = (name: string): string =>
+		styles.getPropertyValue(`--color-${name}`);
+	const { fontFamily } = styles;
 	await document.fonts.load(`16px ${fontFamily}`);
 
 	mermaid.initialize({
@@ -30,16 +33,16 @@ onMounted(async () => {
 		startOnLoad: false,
 		theme: "base",
 		themeVariables: {
-			clusterBkg: "#020101",
-			clusterBorder: "#57534d",
+			clusterBkg: getColor("night"),
+			clusterBorder: getColor("flint"),
 			darkMode: true,
-			edgeLabelBackground: "#0f0c0b",
+			edgeLabelBackground: getColor("soot"),
 			fontFamily,
-			lineColor: "#aaa39e",
-			primaryBorderColor: "#ff5130",
-			primaryColor: "#2b2725",
-			primaryTextColor: "#f4f1ee",
-			titleColor: "#aaa39e",
+			lineColor: getColor("ash"),
+			primaryBorderColor: getColor("ember"),
+			primaryColor: getColor("rule"),
+			primaryTextColor: getColor("ink"),
+			titleColor: getColor("ash"),
 		},
 	});
 	svg.value = (await mermaid.render(`diagram-${id}`, props.code)).svg;

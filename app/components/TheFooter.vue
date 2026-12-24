@@ -14,10 +14,7 @@
           </p>
         </div>
         <div class="flex flex-wrap gap-3">
-          <v-button to="https://www.linkedin.com/in/przemyslaw-kalis/">
-            LinkedIn
-          </v-button>
-          <v-button to="https://github.com/przemekk1385">GitHub</v-button>
+          <v-profile-links />
           <v-button to="https://github.com/przemekk1385/portfolio">
             Architecture docs
           </v-button>

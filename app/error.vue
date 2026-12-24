@@ -1,8 +1,8 @@
 <template>
   <div class="flex min-h-svh flex-col">
     <the-nav />
-    <main class="flex grow items-center px-[max(5vw,1.25rem)] py-12">
-      <div class="mx-auto w-full max-w-310">
+    <main class="flex grow items-center py-12">
+      <v-container class="w-full">
         <h1 class="text-[clamp(3.25rem,8.6vw,7.5rem)] leading-[.9]">
           {{ message }}
         </h1>
@@ -10,7 +10,7 @@
           The projects and everything else are on the home page.
         </p>
         <v-button to="/" primary>Go to the home page</v-button>
-      </div>
+      </v-container>
     </main>
   </div>
 </template>
@@ -28,7 +28,9 @@ const message = computed(() =>
 		: "Something went wrong",
 );
 
+const { titleTemplate } = useTitle();
+
 useHead({
-	title: () => `${message.value} | Przemysław Kaliś`,
+	title: () => titleTemplate(message.value),
 });
 </script>
